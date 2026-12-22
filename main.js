@@ -16,7 +16,6 @@ const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const packageJson = require(path.join(__dirname, "package.json"));
 
 // electron-updater'ı güvenli şekilde yükle
 let autoUpdater = null;
@@ -26,7 +25,6 @@ try {
   console.warn('[Updater] electron-updater yüklenemedi:', err.message);
 }
 
-const ffmpegLib = require('fluent-ffmpeg');
 // ffmpeg-static yerine vendor/ffmpeg kullanıyoruz (daha stabil)
 let ffmpegStatic = null;
 try {
@@ -34,7 +32,9 @@ try {
 } catch (e) {
   // ffmpeg-static yoksa sorun değil, vendor kullanacağız
 }
-const ytDlp = require('yt-dlp-exec');
+const { isBlockedIp } = require('./lib/network-guard');
+const { probeStreams, selectInputs, buildFfmpegArgs } = require('./lib/media');
+const ytdlp = require('./lib/ytdlp');
 
 const isDev = !app.isPackaged;
 
@@ -81,11 +81,7 @@ function resolveFfmpegBinary() {
 
 // ffmpeg yolunu ayarla
 const ffmpegPath = resolveFfmpegBinary();
-ffmpegLib.setFfmpegPath(ffmpegPath);
-function tmpFile(ext = '') {
-  const name = `tvc_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext ? '.' + ext.replace(/^\./, '') : ''}`;
-  return path.join(os.tmpdir(), name);
-}
+
 function buildYtDlpFormatSelection({ height, videoOnly, audioOnly }) {
   if (audioOnly) return 'bestaudio/best';
   if (videoOnly) {
@@ -97,52 +93,33 @@ function buildYtDlpFormatSelection({ height, videoOnly, audioOnly }) {
 }
 
 
-// yt-dlp ikilisini çözümle (asar.unpacked / extraResources / dev node_modules / PATH)
+// yt-dlp ikilisini çözümle: paketli uygulamada resources/bin, geliştirmede vendor, yoksa PATH
 function resolveYtDlpBinary() {
-  const isWin = process.platform === 'win32';
-  const exe = isWin ? 'yt-dlp.exe' : 'yt-dlp';
-  const candidates = [];
-
-  // 1) Modülün bildirdiği yolun unpacked hali
-  const modulePath = ytDlp.path || ytDlp.getBinaryPath?.();
-  if (modulePath) candidates.push(unpackedPath(modulePath));
-
-  // 2) app.asar.unpacked/node_modules/... (paketli)
-  const resPath = process.resourcesPath; // .../resources
-  const unpackedRoot = path.join(resPath, 'app.asar.unpacked');
-  candidates.push(
-    path.join(unpackedRoot, 'node_modules', 'yt-dlp-exec', 'bin', exe),
-    path.join(unpackedRoot, 'node_modules', 'yt-dlp-exec', exe)
-  );
-
-  // 3) extraResources ile kopyalanmışsa (opsiyonel öneri)
-  candidates.push(
-    path.join(resPath, 'bin', 'yt-dlp', exe),
-    path.join(resPath, 'bin', exe)
-  );
-
-  // 4) Geliştirme (kaynak) dizini
-  candidates.push(
-    path.join(__dirname, 'node_modules', 'yt-dlp-exec', 'bin', exe),
-    path.join(__dirname, 'node_modules', 'yt-dlp-exec', exe)
-  );
-
-  for (const p of candidates) {
-    try { if (p && fs.existsSync(p)) return p; } catch (_) {}
+  if (process.platform === 'win32') {
+    const candidates = [
+      path.join(process.resourcesPath || '', 'bin', 'yt-dlp', 'yt-dlp.exe'),
+      path.join(__dirname, 'vendor', 'yt-dlp', 'win', 'yt-dlp.exe')
+    ];
+    for (const p of candidates) if (fs.existsSync(p)) return p;
   }
-  return null; // PATH fallback kullanılabilir
+  return 'yt-dlp';
 }
 
-let ytdlpExec = null;
-const ytdlpBin = resolveYtDlpBinary();
-if (ytdlpBin && typeof ytDlp.create === 'function') {
-  ytdlpExec = ytDlp.create(ytdlpBin);
-} else {
-  // Fallback: paket "yt-dlp" komut adını PATH'ten denesin
-  ytdlpExec = ytDlp;
+let ytdlpBin = resolveYtDlpBinary();
+let ytdlpUpdate = Promise.resolve();
+
+// Siteler sık değiştiği için yt-dlp, uygulama sürümü beklenmeden güncellenir
+function startYtDlpUpdate() {
+  if (isDev || !path.isAbsolute(ytdlpBin)) return;
+  ytdlpBin = ytdlp.prepareManagedBinary(ytdlpBin, path.join(app.getPath('userData'), 'yt-dlp'));
+  if (ytdlpBin.startsWith(process.resourcesPath)) return; // kopyalanamadı
+  ytdlpUpdate = ytdlp.updateIfDue(ytdlpBin)
+    .catch(err => console.warn('[yt-dlp] güncellenemedi:', err.stderr || err.message));
 }
-if (isDev) {
-  console.log('[TaxVideoConvert] yt-dlp binary:', ytdlpBin || '(PATH fallback)');
+
+async function runYtDlp(args) {
+  await ytdlpUpdate; // dosya değişirken çalıştırma
+  return ytdlp.run(ytdlpBin, args);
 }
 
 // ----------------------------- Proxy (CORS + Range) -----------------------------
@@ -167,45 +144,6 @@ function registerProxyTarget(rawUrl) {
   const id = crypto.randomBytes(16).toString('hex');
   proxyTargets.set(id, { url: rawUrl, createdAt: Date.now() });
   return id;
-}
-
-function isBlockedIp(address) {
-  const family = net.isIP(address);
-  if (family === 4) {
-    const parts = address.split('.').map(part => Number(part));
-    if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
-    const [a, b, c] = parts;
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      a === 169 && b === 254 ||
-      a === 172 && b >= 16 && b <= 31 ||
-      a === 192 && b === 168 ||
-      a === 192 && b === 0 && c === 0 ||
-      a === 192 && b === 0 && c === 2 ||
-      a === 198 && (b === 18 || b === 19) ||
-      a === 198 && b === 51 && c === 100 ||
-      a === 203 && b === 0 && c === 113 ||
-      a >= 224
-    );
-  }
-
-  if (family === 6) {
-    const lower = address.toLowerCase();
-    const mappedIpv4 = lower.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mappedIpv4) return isBlockedIp(mappedIpv4[1]);
-    return (
-      lower === '::' ||
-      lower === '::1' ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('fe80:') ||
-      lower.startsWith('ff')
-    );
-  }
-
-  return true;
 }
 
 function isBlockedHostname(hostname) {
@@ -282,6 +220,25 @@ async function buildSafeProxyRequest(rawUrl, rangeHeader) {
   }
 }
 
+const MAX_PROXY_REDIRECTS = 5;
+
+// Yönlendirmeleri izler; her adım yerel ağ denetiminden yeniden geçer
+async function openProxyTarget(rawUrl, rangeHeader, signal) {
+  let target = rawUrl;
+  for (let i = 0; i <= MAX_PROXY_REDIRECTS; i++) {
+    const request = await buildSafeProxyRequest(target, rangeHeader);
+    const proxRes = await new Promise((resolve, reject) => {
+      const proxReq = request.client.get({ ...request.options, signal }, resolve);
+      proxReq.on('error', reject);
+      proxReq.setTimeout(30000, () => proxReq.destroy(new Error('Proxy request timed out.')));
+    });
+    if (![301, 302, 303, 307, 308].includes(proxRes.statusCode) || !proxRes.headers.location) return proxRes;
+    proxRes.resume();
+    target = new URL(proxRes.headers.location, request.displayUrl).href;
+  }
+  throw makeProxyError('Too many redirects.', 502);
+}
+
 async function startProxy() {
   const exapp = express();
 
@@ -289,55 +246,42 @@ async function startProxy() {
     const entry = proxyTargets.get(req.params.id);
     if (!entry) return res.status(404).send('Proxy target expired or not found.');
 
-    let request;
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
+    let proxRes;
     try {
-      request = await buildSafeProxyRequest(entry.url, req.headers['range']);
+      proxRes = await openProxyTarget(entry.url, req.headers['range'], abort.signal);
     } catch (err) {
-      console.warn('[Proxy] Blocked target:', err.message);
-      return res.status(err.statusCode || 403).send(err.message);
+      if (abort.signal.aborted) return;
+      console.warn('[Proxy] Error:', err.message);
+      return res.status(err.statusCode || 502).send(err.message);
     }
+    proxRes.on('error', () => res.destroy());
 
-    console.log('[Proxy] Fetching:', request.displayUrl.substring(0, 80) + '...');
-
-    const proxReq = request.client.get(request.options, proxRes => {
-      console.log('[Proxy] Response status:', proxRes.statusCode, 'Content-Type:', proxRes.headers['content-type']);
-      
-      // Content-Type'ı düzelt (video için)
-      const contentType = proxRes.headers['content-type'] || 'video/mp4';
-      
-      // Response header'larını oluştur (undefined olanları filtrele)
-      const responseHeaders = {
-        'Content-Type': contentType,
-        'Accept-Ranges': proxRes.headers['accept-ranges'] || 'bytes',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, Content-Length, Content-Type',
-        'Cache-Control': 'no-cache'
-      };
-      
-      // Opsiyonel header'ları sadece varsa ekle
-      if (proxRes.headers['content-length']) {
-        responseHeaders['Content-Length'] = proxRes.headers['content-length'];
-      }
-      if (proxRes.headers['content-range']) {
-        responseHeaders['Content-Range'] = proxRes.headers['content-range'];
-      }
-      
-      res.writeHead(proxRes.statusCode || 200, responseHeaders);
-      proxRes.pipe(res);
-    });
-
-    proxReq.on('error', (err) => {
-      console.error('[Proxy] Error:', err.message);
-      if (!res.headersSent) res.status(502).send('Proxy error: ' + err.message);
-    });
-
-    proxReq.setTimeout(30000, () => {
-      proxReq.destroy(new Error('Proxy request timed out.'));
-    });
-
-    req.on('close', () => {
-      proxReq.destroy();
-    });
+    console.log('[Proxy] Response status:', proxRes.statusCode, 'Content-Type:', proxRes.headers['content-type']);
+    
+    // Content-Type'ı düzelt (video için)
+    const contentType = proxRes.headers['content-type'] || 'video/mp4';
+    
+    // Response header'larını oluştur (undefined olanları filtrele)
+    const responseHeaders = {
+      'Content-Type': contentType,
+      'Accept-Ranges': proxRes.headers['accept-ranges'] || 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges, Content-Length, Content-Type',
+      'Cache-Control': 'no-cache'
+    };
+    
+    // Opsiyonel header'ları sadece varsa ekle
+    if (proxRes.headers['content-length']) {
+      responseHeaders['Content-Length'] = proxRes.headers['content-length'];
+    }
+    if (proxRes.headers['content-range']) {
+      responseHeaders['Content-Range'] = proxRes.headers['content-range'];
+    }
+    
+    res.writeHead(proxRes.statusCode || 200, responseHeaders);
+    proxRes.pipe(res);
   });
 
   return new Promise((resolve) => {
@@ -466,6 +410,7 @@ ipcMain.handle('getAppVersion', () => {
 });
 
 app.whenReady().then(async () => {
+  startYtDlpUpdate();
   const { server, port } = await startProxy();
   proxyServer = server;
   proxyPort = port;
@@ -504,27 +449,7 @@ const windowState = new Map(); // Map<webContentsId, { lastVideoInfo, lastVideoU
 ipcMain.handle('fetchVideoInfo', async (event, url, cookiesOptions) => {
   const wcId = event.sender.id;
   try {
-    // yt-dlp seçenekleri
-    const ytdlpOptions = {
-      dumpSingleJson: true,
-      noWarnings: true,
-      preferFreeFormats: false
-    };
-    
-    // Cookies desteği
-    if (cookiesOptions) {
-      if (cookiesOptions.cookiesFrom && cookiesOptions.cookiesFrom !== 'none') {
-        if (cookiesOptions.cookiesFrom === 'file' && cookiesOptions.cookiesFilePath) {
-          // cookies.txt dosyasından çerezleri kullan
-          ytdlpOptions.cookies = cookiesOptions.cookiesFilePath;
-        } else {
-          // Tarayıcıdan çerezleri al (chrome, firefox, edge, brave, opera)
-          ytdlpOptions.cookiesFromBrowser = cookiesOptions.cookiesFrom;
-        }
-      }
-    }
-    
-    const info = await ytdlpExec(url, ytdlpOptions);
+    const info = JSON.parse(await runYtDlp(ytdlp.infoArgs(url, cookiesOptions || {})));
 
     const formats = info.formats || [];
     
@@ -633,6 +558,9 @@ ipcMain.handle('openEditorPage', async (event) => {
   return { ok: true };
 });
 
+// Yalnızca kaydet penceresinde seçilen dosyalara yazılır ve gösterilir
+const approvedOutputs = new Set();
+
 ipcMain.handle('chooseOutputPath', async (event, { defaultName, extension, defaultPath }) => {
   const bw = BrowserWindow.fromWebContents(event.sender);
   const documentsPath = app.getPath('documents');
@@ -648,6 +576,7 @@ ipcMain.handle('chooseOutputPath', async (event, { defaultName, extension, defau
     ]
   });
   if (canceled || !filePath) return { ok: false, canceled: true };
+  approvedOutputs.add(filePath);
   return { ok: true, path: filePath };
 });
 
@@ -658,7 +587,6 @@ ipcMain.handle('startExport', async (event, params) => {
     startSec,
     endSec,
     qualityHeight,
-    container,
     videoCodec,
     audioCodec,
     mode,      // 'both' | 'video' | 'audio'
@@ -666,6 +594,8 @@ ipcMain.handle('startExport', async (event, params) => {
     cookiesFrom,      // Cookies kaynağı
     cookiesFilePath   // Cookies dosya yolu
   } = params;
+
+  if (!approvedOutputs.has(outPath)) return { ok: false, error: 'Önce kaydetme yolunu seçin.' };
 
   const needAudio = mode === 'both' || mode === 'audio';
   const needVideo = mode === 'both' || mode === 'video';
@@ -681,118 +611,23 @@ ipcMain.handle('startExport', async (event, params) => {
   try {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvcjob_'));
 
-    // yt-dlp indirme seçenekleri
-    const ytdlpDownloadOptions = {
+    await runYtDlp(ytdlp.downloadArgs(url, {
       format: ytFormat,
-      'no-warnings': true,
-      output: path.join(tempDir, 'dl.%(ext)s')
-    };
-    
-    // Cookies desteği
-    if (cookiesFrom && cookiesFrom !== 'none') {
-      if (cookiesFrom === 'file' && cookiesFilePath) {
-        ytdlpDownloadOptions.cookies = cookiesFilePath;
-      } else {
-        ytdlpDownloadOptions.cookiesFromBrowser = cookiesFrom;
-      }
-    }
+      output: path.join(tempDir, 'dl.f%(format_id)s.%(ext)s'),
+      ffmpegPath,
+      cookies: { cookiesFrom, cookiesFilePath }
+    }));
 
-    // İndir (ayrı akışlarda olabilir)
-    await ytdlpExec(url, ytdlpDownloadOptions);
-
-    // Çıkan dosyaları belirle
-    const files = fs.readdirSync(tempDir).map(f => path.join(tempDir, f));
-    let videoFile = null;
-    let audioFile = null;
-
-    for (const f of files) {
-      const ext = path.extname(f).slice(1).toLowerCase();
-      if (['m4a', 'webm', 'opus', 'mp3', 'aac', 'wav', 'flac', 'ogg'].includes(ext)) {
-        if (!audioFile) audioFile = f;
-      } else if (['mp4', 'mkv', 'webm'].includes(ext)) {
-        if (!videoFile) videoFile = f;
-      }
-    }
-    if (needVideo && !videoFile && files.length > 0) videoFile = files[0];
-    if (needAudio && !audioFile && files.length > 1) audioFile = files.find(f => f !== videoFile) || files[0];
+    const files = await Promise.all(fs.readdirSync(tempDir).map(async name => {
+      const file = path.join(tempDir, name);
+      return { path: file, ...await probeStreams(ffmpegPath, file) };
+    }));
+    const { videoFile, audioFile } = selectInputs(files, { needVideo, needAudio });
 
     // FFmpeg komutu - doğrudan spawn ile çalıştır (daha stabil)
     await new Promise((resolve, reject) => {
-      const args = [];
-      
-      // Input options
-      args.push('-nostdin');
-      args.push('-hide_banner');
-      
-      // Trim - input'tan önce (daha hızlı seek için)
-      const hasStart = typeof startSec === 'number' && startSec >= 0;
-      const hasEnd = typeof endSec === 'number' && endSec > 0;
-      if (hasStart) {
-        args.push('-ss', String(startSec));
-      }
-      
-      // Inputs
-      if (needVideo && videoFile) {
-        args.push('-i', videoFile);
-      }
-      if (needAudio && audioFile && audioFile !== videoFile) {
-        args.push('-i', audioFile);
-      }
-      if (!needVideo && audioFile && !videoFile) {
-        args.push('-i', audioFile);
-      }
-      
-      // Duration (input'tan sonra)
-      if (hasStart && hasEnd && endSec > startSec) {
-        args.push('-t', String(endSec - startSec));
-      }
-      
-      // Video codec
-      if (needVideo) {
-        if (!videoCodec || videoCodec === 'copy') {
-          args.push('-c:v', 'copy');
-        } else {
-          args.push('-c:v', videoCodec);
-          // Codec-specific options
-          if (videoCodec.includes('x264') || videoCodec === 'h264' || videoCodec === 'libx264') {
-            args.push('-crf', '18', '-preset', 'veryfast');
-          } else if (videoCodec.includes('x265') || videoCodec === 'hevc' || videoCodec === 'libx265') {
-            args.push('-crf', '24', '-preset', 'medium');
-          } else if (videoCodec === 'libvpx-vp9') {
-            args.push('-b:v', '0', '-crf', '28', '-row-mt', '1');
-          } else if (videoCodec === 'libaom-av1' || videoCodec === 'av1') {
-            args.push('-crf', '28', '-b:v', '0');
-          } else if (videoCodec === 'prores_ks') {
-            args.push('-profile:v', '3');
-          }
-        }
-      } else {
-        args.push('-vn');
-      }
-      
-      // Audio codec
-      if (needAudio) {
-        if (!audioCodec || audioCodec === 'copy') {
-          args.push('-c:a', 'copy');
-        } else {
-          args.push('-c:a', audioCodec);
-          if (audioCodec === 'aac') args.push('-b:a', '192k');
-          if (audioCodec === 'libopus') args.push('-b:a', '160k');
-          if (audioCodec === 'libmp3lame') args.push('-b:a', '192k');
-        }
-      } else {
-        args.push('-an');
-      }
-      
-      // Stabilite ayarları
-      args.push('-max_muxing_queue_size', '16384');
-      args.push('-threads', '4');  // Sabit thread sayısı
-      
-      // Output
-      args.push('-y');  // Overwrite
-      args.push('-progress', 'pipe:1');  // Progress to stdout
-      args.push(outPath);
-      
+      const args = buildFfmpegArgs({ videoFile, audioFile, startSec, endSec, videoCodec, audioCodec, outPath });
+
       console.log('[FFmpeg] Command:', ffmpegPath, args.join(' '));
       
       const ffmpegProcess = spawn(ffmpegPath, args, {
@@ -811,7 +646,7 @@ ipcMain.handle('startExport', async (event, params) => {
           if (line.startsWith('frame=')) lastProgress.frames = parseInt(line.split('=')[1]);
           if (line.startsWith('fps=')) lastProgress.fps = parseFloat(line.split('=')[1]);
           if (line.startsWith('out_time=')) lastProgress.timemark = line.split('=')[1].trim();
-          if (line.startsWith('total_size=')) lastProgress.targetSize = parseInt(line.split('=')[1]);
+          if (line.startsWith('total_size=')) lastProgress.targetSize = Math.round(parseInt(line.split('=')[1]) / 1024) || undefined;
           if (line.startsWith('speed=')) {
             // Her speed satırında progress gönder
             if (bw && !bw.isDestroyed()) {
@@ -856,7 +691,7 @@ ipcMain.handle('startExport', async (event, params) => {
     return { ok: true, outPath };
   } catch (err) {
     console.error('startExport error', err);
-    return { ok: false, error: String(err?.message || err) };
+    return { ok: false, error: String(err?.stderr || err?.message || err) };
   } finally {
     if (tempDir) {
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}
@@ -866,8 +701,9 @@ ipcMain.handle('startExport', async (event, params) => {
 
 // ----------------------------- IPC: Dosyayı Klasörde Göster -----------------------------
 ipcMain.handle('revealInFolder', async (event, filePath) => {
+  if (!approvedOutputs.has(filePath)) return { ok: false, error: 'Dosya bu oturumda oluşturulmadı.' };
   try {
-    await shell.showItemInFolder(filePath);
+    shell.showItemInFolder(filePath);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String(e) };

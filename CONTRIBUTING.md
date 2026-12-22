@@ -4,7 +4,7 @@ TaxVideoConvert'e katkıda bulunmak için teşekkürler. Bu rehber, değişiklik
 
 ## Başlamadan Önce
 
-- Node.js 18 veya üzeri kullanın.
+- Node.js 22.12 veya üzeri kullanın.
 - Bağımlılıkları kurun:
 
 ```powershell

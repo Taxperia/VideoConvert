@@ -78,7 +78,7 @@ Proje, modern ve güvenilir açık kaynak kütüphaneler üzerine inşa edilmiş
 
 *   [![Electron][Electron-badge]][Electron-url]
 *   [![Node][Node-badge]][Node-url]
-*   **ffmpeg-static** & **fluent-ffmpeg**
+*   **ffmpeg-static**
 *   **yt-dlp**
 *   **Express.js** (Dahili Proxy Sunucusu)
 
@@ -92,7 +92,7 @@ Projeyi yerel makinenizde çalıştırmak için aşağıdaki adımları takip ed
 
 ### Gereksinimler <a name="prerequisites"></a>
 
-*   **Node.js** (v16 veya üzeri önerilir)
+*   **Node.js** (v22.12 veya üzeri)
 *   **npm**
 
 ### Kurulum <a name="installation"></a>
@@ -170,12 +170,11 @@ git push origin main --tags
 
 ## 🛡️ Güvenlik Yamaları <a name="security"></a>
 
-Uygulama güvenliği en üst düzeyde tutulmuş ve bilinen kritik Node.js modül zafiyetlerine karşı 2026 itibarıyla **manuel yamalar** uygulanmıştır:
-
-*   ✅ **SSRF Koruması:** Dahili proxy sunucusu, yerel ağ saldırılarını (localhost, 192.168.x.x vb.) engeller.
-*   ✅ **Prototype Pollution:** `lodash` ve `js-yaml` kütüphanelerindeki prototip kirliliği açıkları kapatıldı.
-*   ✅ **Zip/Tar Traversal:** `node-tar` modülü sembolik bağlantı saldırılarına karşı sertleştirildi.
-*   ✅ **DoS Koruması:** `qs` modülündeki bellek taşırma (memory exhaustion) açığı giderildi.
+*   **SSRF koruması:** Önizleme aracısı yerel ve ayrılmış ağlara (localhost, 192.168.x.x, 100.64.0.0/10 vb.) istek göndermez. Yönlendirmeler de aynı denetimden geçer.
+*   **Bağlantı denetimi:** yt-dlp'ye yalnızca `http` ve `https` adresleri iletilir.
+*   **Dosya erişimi:** Yalnızca kaydet penceresinde seçtiğiniz dosyaya yazılır.
+*   **yt-dlp güncellemesi:** Paketli uygulama günde en çok bir kez resmi yt-dlp sürümünü denetler. İndirilen dosyayı yt-dlp SHA-256 ile doğrular.
+*   **Bağımlılıklar:** Sürümler elle güncellenir. Yayından önce `npm audit` ve `npm test` çalıştırın.
 
 <p align="right">(<a href="#readme-top">başa dön</a>)</p>
 
