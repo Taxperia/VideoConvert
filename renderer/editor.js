@@ -257,6 +257,7 @@ function initDrag(handle, cb) {
 
 // Click to set cursor or range endpoints
 timelineBar.addEventListener('click', (e) => {
+  if (!duration) return;
   const rect = timelineBar.getBoundingClientRect();
   const x = e.clientX - rect.left;
   const w = timelineBar.clientWidth;
@@ -277,12 +278,13 @@ initDrag(handleEnd, setEndFromHandle);
 
 startSecInput.addEventListener('change', () => {
   const v = parseFloat(startSecInput.value) || 0;
-  startSec = Math.max(0, Math.min(v, endSec));
+  // Süre bilinmiyorsa bitiş 0 kalabilir: "sona kadar" demektir
+  startSec = Math.max(0, duration || endSec ? Math.min(v, endSec) : v);
   refreshRangeUI();
 });
 endSecInput.addEventListener('change', () => {
   const v = parseFloat(endSecInput.value) || 0;
-  endSec = Math.max(startSec, Math.min(v, duration));
+  endSec = Math.max(startSec, duration ? Math.min(v, duration) : v);
   refreshRangeUI();
 });
 
