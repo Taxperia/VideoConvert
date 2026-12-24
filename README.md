@@ -193,5 +193,5 @@ Bu proje **Apache License 2.0** altında lisanslanmıştır. Detaylar için `LIC
 [Node-url]: https://nodejs.org/
 [License-badge]: https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge
 [License-url]: https://opensource.org/licenses/Apache-2.0
-[Version-badge]: https://img.shields.io/badge/version-1.0.9-orange?style=for-the-badge&logo=none
+[Version-badge]: https://img.shields.io/badge/version-1.0.10-orange?style=for-the-badge&logo=none
 [Version-url]: #

@@ -5,7 +5,7 @@
 // - yt-dlp: bilgi/indirme, ffmpeg: trim + encode/mux
 // - Renderer ile IPC
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 const path = require('path');
 const express = require('express');
 const http = require('http');
@@ -294,6 +294,19 @@ async function startProxy() {
 }
 
 // ----------------------------- Pencere -----------------------------
+// Uygulama yalnızca kendi sayfalarını gösterir; yeni pencere, dış gezinme ve webview kapalıdır
+app.on('web-contents-created', (_event, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.on('will-attach-webview', event => event.preventDefault());
+});
+
+// Oynatıcının tam ekranı dışında hiçbir tarayıcı izni verilmez
+function restrictPermissions() {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'fullscreen'));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'fullscreen');
+}
+
 let mainWindow = null;
 let proxyServer = null;
 let proxyPort = null;
@@ -308,7 +321,8 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      devTools: isDev
     }
   });
 
@@ -410,6 +424,7 @@ ipcMain.handle('getAppVersion', () => {
 });
 
 app.whenReady().then(async () => {
+  restrictPermissions();
   startYtDlpUpdate();
   const { server, port } = await startProxy();
   proxyServer = server;
@@ -469,24 +484,23 @@ ipcMain.handle('fetchVideoInfo', async (event, url, cookiesOptions) => {
       return (isH264 && isMp4) || isVp9Webm;
     };
     
+    // Doğrudan dosya, HLS listesinden önce gelir: yerel aracı listenin parçalarını taşımaz.
+    // Sonra H264 MP4, sonra kalite
+    const previewScore = f =>
+      (/^https?$/.test(f.protocol || '') ? 100000 : 0) +
+      (f.vcodec.toLowerCase().includes('avc') ? 10000 : 0) +
+      (f.height || 0);
+    const byPreviewScore = (a, b) => previewScore(b) - previewScore(a);
+
     // Önce progressive formatları dene (hem video hem ses)
     const progressive = formats
       .filter(f => isPlayableFormat(f) && f.acodec && f.acodec !== 'none')
-      .sort((a, b) => {
-        // H264 MP4'ü en üste al, sonra kaliteye göre sırala
-        const aH264 = (a.vcodec?.toLowerCase().includes('avc')) ? 1000 : 0;
-        const bH264 = (b.vcodec?.toLowerCase().includes('avc')) ? 1000 : 0;
-        return (bH264 + (b.height || 0)) - (aH264 + (a.height || 0));
-      });
+      .sort(byPreviewScore);
 
     // Progressive yoksa video-only formatları dene
     const videoOnly = formats
       .filter(f => isPlayableFormat(f) && f.height && f.height <= 720)
-      .sort((a, b) => {
-        const aH264 = (a.vcodec?.toLowerCase().includes('avc')) ? 1000 : 0;
-        const bH264 = (b.vcodec?.toLowerCase().includes('avc')) ? 1000 : 0;
-        return (bH264 + (b.height || 0)) - (aH264 + (a.height || 0));
-      });
+      .sort(byPreviewScore);
 
     const previewFormat = progressive[0] || videoOnly[0] || null;
     const previewId = previewFormat ? registerProxyTarget(previewFormat.url) : null;
