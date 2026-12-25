@@ -1,197 +1,128 @@
-<a name="readme-top"></a>
-
-<!-- PROJECT LOGO -->
-<br />
-<div align="center">
-  <a href="https://github.com/github_username/repo_name">
-    <!-- Logo eklenebilir, şimdilik metin -->
-    <h3 align="center">TaxVideoConvert</h3>
-  </a>
-
-  <p align="center">
-    YouTube videolarını en yüksek kalitede önizleyin, kesin ve istediğiniz formatta dışa aktarın!
-    <br />
-    <a href="#usage"><strong>Belgeleri Keşfedin »</strong></a>
-    <br />
-    <br />
-    <a href="#demo">Demo Görüntüle</a>
-    ·
-    <a href="#issues">Hata Bildir</a>
-    ·
-    <a href="#feature">Özellik İste</a>
-  </p>
-</div>
-
-<!-- SHIELDS -->
 <div align="center">
 
-[![Electron][Electron-badge]][Electron-url]
-[![Node][Node-badge]][Node-url]
-[![MIT License][License-badge]][License-url]
-[![Version][Version-badge]][Version-url]
+<img width="760" src="https://art.maximjsx.com/api/banner?title=TaxVideoConvert&font=poppins&layout=split&backdrop=flat&pattern=waves&colors=ffffff,ffffff&background=12263f,1d4e89,2a9d8f&subtitle=Video%20indir,%20d%C3%B6n%C3%BC%C5%9Ft%C3%BCr,%20sesini%20ay%C4%B1r&height=280" alt="TaxVideoConvert">
+
+YouTube videolarını en yüksek kalitede önizleyin, kesin ve istediğiniz formatta dışa aktarın.
+
+[![Sürüm](https://img.shields.io/github/v/release/Taxperia/VideoConvert?label=s%C3%BCr%C3%BCm&color=1d4e89)](https://github.com/Taxperia/VideoConvert/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-1d4e89)](https://github.com/Taxperia/VideoConvert/releases/latest)
+[![Electron](https://img.shields.io/badge/Electron-45-2a9d8f?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![Lisans](https://img.shields.io/badge/lisans-Apache--2.0-2a9d8f)](LICENSE)
+
+<a href="https://github.com/Taxperia/VideoConvert/releases/latest"><img height="46" src="https://art.maximjsx.com/api/button?text=Windows%20i%C3%A7in%20indir&color=1d4e89&icon=box" alt="Windows için indir"></a>
+
+[Kullanım](#kullanım) | [Kaynaktan çalıştırma](#kaynaktan-çalıştırma) | [Güvenlik](#güvenlik) | [Hata bildir](https://github.com/Taxperia/VideoConvert/issues)
 
 </div>
 
-<!-- TABLE OF CONTENTS -->
+TaxVideoConvert, içerik üreticileri için geliştirilmiş bir masaüstü uygulamasıdır. Kendi kanalınızdaki bir videonun bağlantısını yapıştırırsınız, uygulama videoyu 8K'ya kadar önizler, istediğiniz bölümü keser ve seçtiğiniz formatta kaydeder. Arayüz Türkçe ve İngilizcedir, sekiz renk teması vardır.
+
+## Öne çıkan özellikler
+
+- **Kayıpsız kesim:** `copy` codec modu videoyu yeniden kodlamadan saniyeler içinde keser
+- **Format desteği:** MP4, MKV ve WebM; H.264, HEVC, VP9 ve AV1
+- **Profesyonel seçenekler:** ProRes, Opus, FLAC ve PCM (WAV)
+- **Güvenli proxy:** önizleme sırasında CORS hatalarını aşar, SSRF korumalıdır
+
+## Kurulum
+
+[Son sürümden](https://github.com/Taxperia/VideoConvert/releases/latest) `TaxVideoConvert-Setup` ile başlayan `.exe` dosyasını indirip çalıştırın. FFmpeg ve yt-dlp uygulamayla birlikte gelir.
+
+## Kullanım
+
+1. Ana ekrandaki kutuya YouTube bağlantısını yapıştırın.
+2. Zaman çizelgesinde başlangıç ve bitiş noktalarını seçin.
+3. Sağdaki panelden modu, kaliteyi ve codec'i ayarlayın.
+4. **Dışa Aktar** düğmesine basın ve kaydedilecek yeri seçin.
+
+| İstediğiniz | Seçmeniz gereken |
+|---|---|
+| Videoyu saniyeler içinde, kalite kaybı olmadan kesmek | Video ve ses codec'i `copy` |
+| Her cihazda açılan bir dosya | MP4, `libx264`, `AAC` |
+| Daha küçük dosya | `libx265`, `libvpx-vp9` veya `libaom-av1` |
+| Kurgu programında kullanmak | `prores_ks` |
+| Sadece ses | **Sadece Ses** modu ve MP3, Opus, FLAC veya PCM (WAV) |
+
 <details>
-  <summary>İçindekiler</summary>
-  <ol>
-    <li>
-      <a href="#about-the-project">Proje Hakkında</a>
-      <ul>
-        <li><a href="#built-with">Kullanılan Teknolojiler</a></li>
-      </ul>
-    </li>
-    <li>
-      <a href="#getting-started">Başlarken</a>
-      <ul>
-        <li><a href="#prerequisites">Gereksinimler</a></li>
-        <li><a href="#installation">Kurulum</a></li>
-        <li><a href="#vendor-setup">FFmpeg ve yt-dlp Kurulumu (Vendor)</a></li>
-        <li><a href="#release">Otomatik Release Yayınlama</a></li>
-      </ul>
-    </li>
-    <li><a href="#usage">Kullanım</a></li>
-    <li><a href="#security">Güvenlik Yamaları</a></li>
-    <li><a href="#license">Lisans</a></li>
-    <li><a href="#contact">İletişim</a></li>
-  </ol>
+<summary>Bütün seçenekler</summary>
+
+| Ayar | Değerler |
+|---|---|
+| Mod | Video + Ses, Sadece Video, Sadece Ses |
+| Kalite | Otomatik, 144p, 240p, 360p, 480p, 720p, 1080p, 1440p, 2160p, 4320p |
+| Dosya türü | MP4, MKV, WebM |
+| Video codec'i | copy, H.264, HEVC, VP9, AV1, ProRes |
+| Ses codec'i | copy, AAC, Opus, MP3, FLAC, PCM (WAV) |
+| Tema | Koyu, Açık, Mavi, Mor, Yeşil, Kırmızı, Turuncu, Camgöbeği |
+
 </details>
 
----
+## Kaynaktan çalıştırma
 
-## 🚀 Proje Hakkında <a name="about-the-project"></a>
+[Node.js](https://nodejs.org/) 22.12 veya üzeri ve npm gerekir.
 
-**TaxVideoConvert**, içerik üreticileri için geliştirilmiş Electron tabanlı, güçlü bir video işleme aracıdır. YouTube videolarını (kendi kanalınızdakiler vb.) doğrudan bağlantı üzerinden alır, en yüksek kalitede (8K'ya kadar) önizleme sunar ve yeniden kodlamaya (transcode) gerek kalmadan veya isteğe bağlı formatlarda kırpmanıza olanak tanır.
+```sh
+git clone https://github.com/Taxperia/VideoConvert.git
+cd VideoConvert
+npm install
+npm start
+```
 
-**Öne Çıkan Özellikler:**
-*   🎞️ **Kayıpsız Kesim:** "Copy" codec modu ile videoyu yeniden işlemeden saniyeler içinde kesin.
-*   🎧 **Format Desteği:** MP4, MKV, WebM konteynerleri; H.264, HEVC, VP9, AV1 video codec'leri.
-*   🔒 **Güvenli Proxy:** Önizleme sırasında CORS hatalarını aşan, SSRF korumalı dahili proxy.
-*   🎛️ **Gelişmiş Kodekler:** ProRes, Opus, FLAC, PCM (WAV) gibi profesyonel ses ve video seçenekleri.
+| Komut | Ne yapar |
+|---|---|
+| `npm test` | Testleri çalıştırır |
+| `npm run dist-win` | Windows kurulum dosyasını oluşturur |
+| `npm run dist-win-portable` | Kurulum gerektirmeyen sürümü oluşturur |
 
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
+Uygulama Electron ve Node.js ile yazılmıştır. Önizleme için içinde Express.js ile çalışan küçük bir proxy vardır, video işlemleri FFmpeg (`ffmpeg-static`) ve yt-dlp ile yapılır.
 
-### 🛠️ Kullanılan Teknolojiler <a name="built-with"></a>
+<details>
+<summary>FFmpeg ve yt-dlp'yi elle eklemek</summary>
 
-Proje, modern ve güvenilir açık kaynak kütüphaneler üzerine inşa edilmiştir.
-
-*   [![Electron][Electron-badge]][Electron-url]
-*   [![Node][Node-badge]][Node-url]
-*   **ffmpeg-static**
-*   **yt-dlp**
-*   **Express.js** (Dahili Proxy Sunucusu)
-
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
-
----
-
-## ⚡ Başlarken <a name="getting-started"></a>
-
-Projeyi yerel makinenizde çalıştırmak için aşağıdaki adımları takip edin.
-
-### Gereksinimler <a name="prerequisites"></a>
-
-*   **Node.js** (v22.12 veya üzeri)
-*   **npm**
-
-### Kurulum <a name="installation"></a>
-
-1.  Repoyu klonlayın:
-    ```sh
-    git clone https://github.com/kullaniciadi/TaxVideoConvert.git
-    ```
-2.  Proje dizinine gidin ve paketleri yükleyin:
-    ```sh
-    cd TaxVideoConvert
-    npm install
-    ```
-
-### ⚙️ FFmpeg ve yt-dlp Kurulumu (Vendor) <a name="vendor-setup"></a>
-
-Bu uygulama, video işleme işlemleri için harici araçlara ihtiyaç duyar. Varsayılan olarak npm paketleri kullanılsa da, **manuel kurulum (vendor klasörü)** prodüksiyon ortamları için önerilir.
-
-1.  Uygulamanın ana dizininde `vendor` adında bir klasör oluşturun.
-2.  İçerisine `ffmpeg` ve `yt-dlp` klasörlerini ekleyin.
-
-**Dosya Ağacı Yapısı:**
+Uygulama önce `vendor` klasörüne bakar. Orada bulamazsa `node_modules` içindeki veya sistem PATH'indeki programları kullanır. Yayınlanacak sürümler için `vendor` klasörü önerilir:
 
 ```
-TaxVideoConvert/
-├── src/
+VideoConvert/
+├── main.js
 ├── package.json
 └── vendor/
     ├── ffmpeg/
-    │   └── ffmpeg.exe    <-- FFmpeg binary dosyasını buraya koyun
+    │   └── ffmpeg.exe
     └── yt-dlp/
         └── win/
-            └── yt-dlp.exe  <-- yt-dlp binary dosyasını buraya koyun
+            └── yt-dlp.exe
 ```
 
-> **Not:** Uygulama başlatıldığında önce `vendor` klasörünü kontrol eder. Bulamazsa sistem PATH'indeki veya `node_modules` içindeki statik binary'leri kullanmaya çalışır.
+</details>
 
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
+<details>
+<summary>Yeni sürüm yayınlamak</summary>
 
-### Otomatik Release Yayınlama <a name="release"></a>
-
-GitHub Actions, `v*` formatında tag gönderildiğinde Windows installer üretir ve GitHub Release'e yükler. Aynı tag için GitHub, kaynak kod `zip` ve `tar.gz` arşivlerini Release sayfasında otomatik gösterir.
-
-Değişiklikleri commitledikten sonra yeni sürüm tag'ini oluşturup gönderin:
+`v` ile başlayan bir tag gönderildiğinde GitHub Actions Windows kurulum dosyasını oluşturur ve GitHub Release'e yükler. GitHub aynı sayfaya kaynak kodun `zip` ve `tar.gz` arşivlerini de ekler. Değişiklikleri commit ettikten sonra:
 
 ```sh
 npm version patch
 git push origin main --tags
 ```
 
-> `npm version patch`, örneğin `1.0.9` sürümünü `1.0.10` yapar, commit oluşturur ve `v1.0.10` tag'ini ekler.
+`npm version patch` sürümü örneğin `1.0.9`'dan `1.0.10`'a yükseltir, commit oluşturur ve `v1.0.10` tag'ini ekler.
 
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
+</details>
 
----
+## Güvenlik
 
-## 🎮 Kullanım <a name="usage"></a>
+- **SSRF koruması:** Önizleme proxy'si yerel ve ayrılmış ağlara (localhost, 192.168.x.x, 100.64.0.0/10 gibi) istek göndermez. Yönlendirmeler de aynı denetimden geçer.
+- **Bağlantı denetimi:** yt-dlp'ye yalnızca `http` ve `https` adresleri iletilir.
+- **Dosya erişimi:** Yalnızca kaydet penceresinde seçtiğiniz dosyaya yazılır.
+- **yt-dlp güncellemesi:** Kurulu uygulama günde en çok bir kez resmi yt-dlp sürümünü denetler. İndirilen dosya SHA-256 ile doğrulanır.
+- **Bağımlılıklar:** Sürümler elle güncellenir. Yayından önce `npm audit` ve `npm test` çalıştırın.
 
-1.  Uygulamayı başlatın:
-    ```sh
-    npm start
-    ```
-2.  Ana ekrandaki URL kutusuna işlemek istediğiniz YouTube video bağlantısını yapıştırın.
-3.  Editör ekranında:
-    *   **Timeline:** Videoyu izleyin ve kesmek istediğiniz başlangıç/bitiş noktalarını belirleyin.
-    *   **Ayarlar Paneli (Sağ Taraf):**
-        *   **Mod:** Sadece Video, Sadece Ses veya İkisi Bir Arada.
-        *   **Kalite:** 144p'den 8K'ya kadar seçim yapın.
-        *   **Codec:** H.264 (Hızlı), HEVC (Verimli) veya Copy (Kayıpsız/Hızlı).
-4.  "Dışa Aktar" butonuna basın ve işlemin tamamlanmasını bekleyin.
+Bir güvenlik açığı bulursanız [SECURITY.md](SECURITY.md) dosyasına bakın.
 
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
+## Katkı
 
----
+Pull request göndermeden önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun.
 
-## 🛡️ Güvenlik Yamaları <a name="security"></a>
+## Lisans
 
-*   **SSRF koruması:** Önizleme aracısı yerel ve ayrılmış ağlara (localhost, 192.168.x.x, 100.64.0.0/10 vb.) istek göndermez. Yönlendirmeler de aynı denetimden geçer.
-*   **Bağlantı denetimi:** yt-dlp'ye yalnızca `http` ve `https` adresleri iletilir.
-*   **Dosya erişimi:** Yalnızca kaydet penceresinde seçtiğiniz dosyaya yazılır.
-*   **yt-dlp güncellemesi:** Paketli uygulama günde en çok bir kez resmi yt-dlp sürümünü denetler. İndirilen dosyayı yt-dlp SHA-256 ile doğrular.
-*   **Bağımlılıklar:** Sürümler elle güncellenir. Yayından önce `npm audit` ve `npm test` çalıştırın.
-
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
-
----
-
-## 📜 Lisans <a name="license"></a>
-
-Bu proje **Apache License 2.0** altında lisanslanmıştır. Detaylar için `LICENSE` dosyasına bakınız.
-
-<p align="right">(<a href="#readme-top">başa dön</a>)</p>
-
-<!-- MARKDOWN LINKS & IMAGES -->
-[Electron-badge]: https://img.shields.io/badge/Electron-191970?style=for-the-badge&logo=Electron&logoColor=white
-[Electron-url]: https://www.electronjs.org/
-[Node-badge]: https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white
-[Node-url]: https://nodejs.org/
-[License-badge]: https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge
-[License-url]: https://opensource.org/licenses/Apache-2.0
-[Version-badge]: https://img.shields.io/badge/version-1.0.10-orange?style=for-the-badge&logo=none
-[Version-url]: #
+[Apache License 2.0](LICENSE)
