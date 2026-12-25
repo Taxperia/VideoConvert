@@ -17,6 +17,13 @@ YouTube videolarını en yüksek kalitede önizleyin, kesin ve istediğiniz form
 
 TaxVideoConvert, içerik üreticileri için geliştirilmiş bir masaüstü uygulamasıdır. Kendi kanalınızdaki bir videonun bağlantısını yapıştırırsınız, uygulama videoyu 8K'ya kadar önizler, istediğiniz bölümü keser ve seçtiğiniz formatta kaydeder. Arayüz Türkçe ve İngilizcedir, sekiz renk teması vardır.
 
+## Öne çıkan özellikler
+
+- **Kayıpsız kesim:** `copy` codec modu videoyu yeniden kodlamadan saniyeler içinde keser
+- **Format desteği:** MP4, MKV ve WebM; H.264, HEVC, VP9 ve AV1
+- **Profesyonel seçenekler:** ProRes, Opus, FLAC ve PCM (WAV)
+- **Güvenli proxy:** önizleme sırasında CORS hatalarını aşar, SSRF korumalıdır
+
 ## Kurulum
 
 [Son sürümden](https://github.com/Taxperia/VideoConvert/releases/latest) `TaxVideoConvert-Setup` ile başlayan `.exe` dosyasını indirip çalıştırın. FFmpeg ve yt-dlp uygulamayla birlikte gelir.
@@ -52,7 +59,7 @@ TaxVideoConvert, içerik üreticileri için geliştirilmiş bir masaüstü uygul
 
 ## Kaynaktan çalıştırma
 
-Node.js 22.12 veya üzeri gerekir.
+[Node.js](https://nodejs.org/) 22.12 veya üzeri ve npm gerekir.
 
 ```sh
 git clone https://github.com/Taxperia/VideoConvert.git
@@ -67,7 +74,7 @@ npm start
 | `npm run dist-win` | Windows kurulum dosyasını oluşturur |
 | `npm run dist-win-portable` | Kurulum gerektirmeyen sürümü oluşturur |
 
-Uygulama bir Electron projesidir. Önizleme için içinde Express ile çalışan küçük bir proxy vardır, video işlemleri FFmpeg ve yt-dlp ile yapılır.
+Uygulama Electron ve Node.js ile yazılmıştır. Önizleme için içinde Express.js ile çalışan küçük bir proxy vardır, video işlemleri FFmpeg (`ffmpeg-static`) ve yt-dlp ile yapılır.
 
 <details>
 <summary>FFmpeg ve yt-dlp'yi elle eklemek</summary>
@@ -91,7 +98,7 @@ VideoConvert/
 <details>
 <summary>Yeni sürüm yayınlamak</summary>
 
-`v` ile başlayan bir tag gönderildiğinde GitHub Actions Windows kurulum dosyasını oluşturur ve GitHub Release'e yükler. Değişiklikleri commit ettikten sonra:
+`v` ile başlayan bir tag gönderildiğinde GitHub Actions Windows kurulum dosyasını oluşturur ve GitHub Release'e yükler. GitHub aynı sayfaya kaynak kodun `zip` ve `tar.gz` arşivlerini de ekler. Değişiklikleri commit ettikten sonra:
 
 ```sh
 npm version patch
